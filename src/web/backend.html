@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PRISM Backend Trace</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #050816; color: #f5f7ff; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    .panel { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 16px; }
+    .log { font-family: Consolas, monospace; white-space: pre-wrap; line-height: 1.6; color: #9be7ff; }
+    a { color: #7dd3fc; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>PRISM Backend Calculation Trace</h1>
+    <p>This view shows the backend processing path in real time: intake, collateral evaluation, risk action dispatch, and ledger updates.</p>
+    <p><a href="/">Back to dashboard</a></p>
+    <div class="panel">
+      <div id="log" class="log"></div>
+    </div>
+  </div>
+  <script>
+    async function loadLog() {
+      const response = await fetch('/api/backend-log');
+      const data = await response.json();
+      const log = document.getElementById('log');
+      log.innerHTML = data.entries.join('\n');
+    }
+    setInterval(loadLog, 1000);
+    loadLog();
+  </script>
+</body>
+</html>

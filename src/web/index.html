@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PRISM User Risk Dashboard</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #06111f;
+      --panel: rgba(255,255,255,0.06);
+      --border: rgba(255,255,255,0.12);
+      --text: #f5f7fb;
+      --muted: #8ca4c4;
+      --accent: #7dd3fc;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; background: linear-gradient(135deg, #07111f, #0f1c32); color: var(--text); }
+    .container { max-width: 1280px; margin: 0 auto; padding: 24px; }
+    h1 { margin: 0 0 8px; font-size: 2rem; }
+    .subtitle { color: var(--muted); margin-bottom: 24px; max-width: 780px; }
+    .grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: 0 10px 28px rgba(0,0,0,0.25); }
+    .hero { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+    .pill { display: inline-block; padding: 5px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: bold; }
+    .pill.good { background: rgba(34,197,94,0.18); color: #99f6b5; }
+    .pill.warn { background: rgba(245,158,11,0.2); color: #fde68a; }
+    .pill.bad { background: rgba(239,68,68,0.2); color: #fecaca; }
+    .big-number { font-size: 2rem; font-weight: 700; margin-top: 10px; }
+    .metric-list { display: grid; gap: 8px; margin-top: 12px; }
+    .metric { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 0.95rem; }
+    .metric strong { color: var(--text); }
+    .panel-grid { display: grid; gap: 16px; margin-top: 16px; }
+    .controls { display: grid; gap: 10px; }
+    .controls input, .controls select, .controls button { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--text); }
+    .controls button { background: linear-gradient(90deg, #2563eb, #0ea5e9); cursor: pointer; font-weight: bold; }
+    .positions { margin-top: 14px; display: grid; gap: 8px; }
+    .position-item { padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
+    .spark { width: 100%; height: 48px; margin-top: 12px; }
+    .note { color: var(--muted); font-size: 0.9rem; margin-top: 10px; }
+    .risk-meter { width: 100%; height: 10px; background: rgba(255,255,255,0.1); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+    .risk-meter > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--good), var(--warn), var(--bad)); }
+    .subtle { color: var(--muted); font-size: 0.9rem; }
+    .ledger-list { display: grid; gap: 8px; margin-top: 12px; }
+    .ledger-entry { padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
+    .sql-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+    .sql-table th, .sql-table td { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left; vertical-align: top; }
+    .sql-table th { color: var(--muted); font-weight: 700; }
+    .ledger-row { display: flex; align-items: flex-start; gap: 10px; }
+    .ledger-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 54px; padding: 4px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+    .ledger-badge.sql { background: rgba(14,165,233,0.2); color: #bae6fd; }
+    .ledger-badge.market { background: rgba(34,197,94,0.18); color: #bbf7d0; }
+    .ledger-badge.rule { background: rgba(245,158,11,0.2); color: #fde68a; }
+    .ledger-badge.action { background: rgba(168,85,247,0.2); color: #e9d5ff; }
+    .ledger-body { flex: 1; min-width: 0; }
+    .ledger-title { font-weight: 700; line-height: 1.35; }
+    .ledger-detail { color: var(--muted); font-size: 0.9rem; margin-top: 4px; word-break: break-word; }
+    .ledger-meta { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 0.78rem; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>PRISM User Risk Dashboard</h1>
+    <div class="subtitle">A live, user-side view of your account where PRISM evaluates margin, exposure, and trading blocks in real time as the market moves.</div>
+    <div class="grid">
+      <div class="card">
+        <div class="hero">
+          <div>
+            <h2>Live Market</h2>
+            <div id="niftyValue" class="big-number">₹0.00</div>
+            <div id="niftyChange" class="subtle">Waiting for market data</div>
+          </div>
+          <div id="prismStatus" class="pill good">ACTIVE</div>
+        </div>
+        <div id="marketSummary" class="metric-list"></div>
+        <svg id="sparkline" class="spark" viewBox="0 0 220 48" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="note">This box is the real-time Nifty feed that PRISM uses as the trigger for recalculating your account risk.</div>
+      </div>
+
+      <div class="card">
+        <h2>My Account</h2>
+        <div class="metric-list">
+          <div class="metric"><span>Cash balance</span><strong id="cashBalance">₹0.00</strong></div>
+          <div class="metric"><span>Margin blocked</span><strong id="marginBlocked">₹0.00</strong></div>
+          <div class="metric"><span>Available margin</span><strong id="availableMargin">₹0.00</strong></div>
+          <div class="metric"><span>Open exposure</span><strong id="openExposure">₹0.00</strong></div>
+          <div class="metric"><span>Risk score</span><strong id="riskScore">0.00</strong></div>
+          <div class="metric"><span>Penalty</span><strong id="penaltyValue">₹0.00</strong></div>
+          <div class="metric"><span>PRISM rule</span><strong id="prismRule">Within limit</strong></div>
+          <div class="metric"><span>Error metric</span><strong id="errorMetric">Low</strong></div>
+        </div>
+        <div class="risk-meter"><div id="riskBar"></div></div>
+        <div class="panel-grid">
+          <div class="card" style="padding: 14px;">
+            <h3>Add funds</h3>
+            <div class="controls">
+              <input id="fundAmount" type="number" min="1000" step="1000" value="100000" />
+              <button id="fundButton">Deposit funds</button>
+              <button id="resetButton" style="background: linear-gradient(90deg, #7c2d12, #f97316);">Reset all</button>
+            </div>
+          </div>
+          <div class="card" style="padding: 14px;">
+            <h3>Open a position</h3>
+            <div class="controls">
+              <select id="instrumentType">
+                <option value="Nifty Futures">Nifty Futures</option>
+                <option value="Bank Nifty Futures">Bank Nifty Futures</option>
+                <option value="Stock Futures">Stock Futures</option>
+                <option value="Index Option">Index Option</option>
+              </select>
+              <input id="positionQty" type="number" min="1" step="1" value="1" />
+              <input id="entryPrice" type="number" min="1" step="1" value="25000" />
+              <button id="tradeButton">Invest in derivative</button>
+            </div>
+          </div>
+          <div class="card" style="padding: 14px;">
+            <h3>Run case study</h3>
+            <div class="controls">
+              <select id="caseStudySelect">
+                <option value="idle">1. Idle account</option>
+                <option value="small">2. Small position</option>
+                <option value="approaching">3. Approaching limit</option>
+                <option value="shortfall">4. Margin shortfall</option>
+                <option value="hard">5. Hard breach</option>
+                <option value="funds">6. Add funds</option>
+                <option value="reset">7. Reset all</option>
+                <option value="shock">8. Nifty shock</option>
+              </select>
+              <button id="caseStudyButton">Run case study</button>
+            </div>
+            <div id="caseStudyMessage" class="note">Choose a scenario to update your account and risk state.</div>
+          </div>
+        </div>
+        <div class="positions" id="positions"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top: 16px;">
+      <h2>SQL ledger</h2>
+      <div class="subtle">Latest rows written to the local SQLite persistence layer from the Python market feed.</div>
+      <div id="sqlLedger" class="ledger-list"></div>
+    </div>
+  </div>
+  <script>
+    const state = {
+      balance: 1000000,
+      positions: [],
+      nifty: 25000,
+      lastChange: 0,
+      marketHistory: [],
+      limit: 2000000,
+      penalty: 0,
+      prismRule: 'Within limit',
+      errorMetric: 'Low',
+      caseMessage: 'Choose a scenario to update your account and risk state.',
+      ledgerEntries: [],
+      backendScenarios: [],
+      sqlRows: { snapshots: [], observations: [] }
+    };
+
+    function formatCurrency(value) {
+      return '₹' + Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    }
+
+    function getInstrumentMultiplier(instrument) {
+      if (instrument === 'Nifty Futures') return 50;
+      if (instrument === 'Bank Nifty Futures') return 15;
+      if (instrument === 'Stock Futures') return 1;
+      return 1;
+    }
+
+    function getMarginRequirement(position) {
+      const multiplier = getInstrumentMultiplier(position.instrument);
+      const notional = position.qty * position.entryPrice * multiplier;
+      if (position.instrument === 'Index Option') return notional * 0.2;
+      return notional * 0.12;
+    }
+
+    function getExposure(position) {
+      const multiplier = getInstrumentMultiplier(position.instrument);
+      return position.qty * position.entryPrice * multiplier;
+    }
+
+    function calculateRisk() {
+      const blockedMargin = state.positions.reduce((sum, p) => sum + getMarginRequirement(p), 0);
+      const exposure = state.positions.reduce((sum, p) => sum + getExposure(p), 0);
+      const availableMargin = state.balance - blockedMargin;
+      const riskRatio = Math.min(1, (exposure / Math.max(1, state.limit)) * 0.8 + (blockedMargin / Math.max(1, state.balance)) * 0.2);
+      const livePnL = state.positions.reduce((sum, p) => {
+        const multiplier = getInstrumentMultiplier(p.instrument);
+        return sum + ((state.nifty - p.entryPrice) * p.qty * multiplier);
+      }, 0);
+      const breachAmount = Math.max(0, exposure - state.limit);
+      let penalty = 0;
+      let prismRule = 'Within limit';
+      let errorMetric = 'Low';
+      let status = 'ACTIVE';
+      let statusClass = 'good';
+
+      if (breachAmount > 0 || availableMargin < 0) {
+        penalty = Math.round(Math.max(25000, breachAmount * 0.05));
+        prismRule = 'Breach';
+        errorMetric = 'High';
+        status = 'BLOCKED';
+        statusClass = 'bad';
+      } else if (riskRatio > 0.7) {
+        penalty = 0;
+        prismRule = 'Warning';
+        errorMetric = 'Medium';
+        status = 'WATCH';
+        statusClass = 'warn';
+      } else {
+        penalty = 0;
+        prismRule = 'Within limit';
+        errorMetric = 'Low';
+        status = 'ACTIVE';
+        statusClass = 'good';
+      }
+
+      return { blockedMargin, exposure, availableMargin, riskRatio, livePnL, status, statusClass, penalty, prismRule, errorMetric };
+    }
+
+    function renderSparkline() {
+      const values = state.marketHistory;
+      const width = 220;
+      const height = 48;
+      if (!values.length) {
+        document.getElementById('sparkline').innerHTML = '';
+        return;
+      }
+      const max = Math.max(...values);
+      const min = Math.min(...values);
+      const step = values.length > 1 ? width / (values.length - 1) : width;
+      let line = '';
+      values.forEach((value, index) => {
+        const x = index * step;
+        const y = height - ((value - min) / (max - min || 1)) * height;
+        line += `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)} `;
+      });
+      document.getElementById('sparkline').innerHTML = `<path d="${line.trim()}" fill="none" stroke="#7dd3fc" stroke-width="2" />`;
+    }
+
+    function render() {
+      const metrics = calculateRisk();
+      document.getElementById('niftyValue').textContent = formatCurrency(state.nifty);
+      document.getElementById('niftyChange').textContent = `${state.lastChange >= 0 ? '+' : ''}${state.lastChange.toFixed(2)}% vs previous tick`;
+      document.getElementById('prismStatus').textContent = metrics.status;
+      document.getElementById('prismStatus').className = 'pill ' + metrics.statusClass;
+      document.getElementById('cashBalance').textContent = formatCurrency(state.balance);
+      document.getElementById('marginBlocked').textContent = formatCurrency(metrics.blockedMargin);
+      document.getElementById('availableMargin').textContent = formatCurrency(metrics.availableMargin);
+      document.getElementById('openExposure').textContent = formatCurrency(metrics.exposure);
+      document.getElementById('riskScore').textContent = metrics.riskRatio.toFixed(2);
+      document.getElementById('penaltyValue').textContent = formatCurrency(metrics.penalty);
+      document.getElementById('prismRule').textContent = metrics.prismRule;
+      document.getElementById('errorMetric').textContent = metrics.errorMetric;
+      document.getElementById('riskBar').style.width = `${Math.min(100, metrics.riskRatio * 100)}%`;
+
+      const summary = document.getElementById('marketSummary');
+      summary.innerHTML = `
+        <div class="metric"><span>Live Nifty input</span><strong>${formatCurrency(state.nifty)}</strong></div>
+        <div class="metric"><span>Real-time P&L</span><strong>${formatCurrency(metrics.livePnL)}</strong></div>
+        <div class="metric"><span>PRISM rule</span><strong>${metrics.prismRule}</strong></div>
+        <div class="metric"><span>Case note</span><strong>${state.caseMessage}</strong></div>
+      `;
+
+      const positionsEl = document.getElementById('positions');
+      if (!state.positions.length) {
+        positionsEl.innerHTML = '<div class="note">You have not opened any derivatives yet. Add one to see PRISM evaluate your risk live.</div>';
+      } else {
+        positionsEl.innerHTML = state.positions.map(position => `
+          <div class="position-item">
+            <div class="metric"><span>${position.instrument}</span><strong>${position.qty} lot(s)</strong></div>
+            <div class="metric"><span>Entry</span><strong>${formatCurrency(position.entryPrice)}</strong></div>
+            <div class="metric"><span>Margin</span><strong>${formatCurrency(getMarginRequirement(position))}</strong></div>
+            <div class="metric"><span>Live P&L</span><strong>${formatCurrency(((state.nifty - position.entryPrice) * position.qty * getInstrumentMultiplier(position.instrument)))}</strong></div>
+          </div>
+        `).join('');
+      }
+
+      renderSparkline();
+      renderSqlLedger();
+    }
+
+    function renderSqlLedger() {
+      const container = document.getElementById('sqlLedger');
+      const snapshots = state.sqlRows.snapshots || [];
+      const observations = state.sqlRows.observations || [];
+      if (!snapshots.length && !observations.length) {
+        container.innerHTML = '<div class="note">No SQL rows yet. The Python feed will populate them as market ticks arrive.</div>';
+        return;
+      }
+      container.innerHTML = `
+        <h3 style="margin: 8px 0 6px;">Latest snapshots</h3>
+        <table class="sql-table">
+          <thead><tr><th>ID</th><th>Created</th><th>Payload</th></tr></thead>
+          <tbody>
+            ${snapshots.map(item => `
+              <tr>
+                <td>${item.id}</td>
+                <td>${item.created_at || ''}</td>
+                <td style="max-width: 420px; white-space: pre-wrap; word-break: break-word;">${(item.payload || '').slice(0, 200)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <h3 style="margin: 14px 0 6px;">Latest observations</h3>
+        <table class="sql-table">
+          <thead><tr><th>ID</th><th>Observed</th><th>Symbol</th><th>Price</th><th>Source</th></tr></thead>
+          <tbody>
+            ${observations.map(item => `
+              <tr>
+                <td>${item.id}</td>
+                <td>${item.observed_at || ''}</td>
+                <td>${item.symbol || ''}</td>
+                <td>${Number(item.price || 0).toFixed(2)}</td>
+                <td>${item.source || ''}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function parseMarketPayload(raw) {
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+
+    async function loadScenarios() {
+      try {
+        const response = await fetch('/api/scenarios');
+        const data = await response.json();
+        state.backendScenarios = Array.isArray(data.scenarios) ? data.scenarios : [];
+        const payload = parseMarketPayload(data.market);
+        if (payload) {
+          const previous = state.nifty;
+          const latest = Number(payload.nifty || state.nifty);
+          state.nifty = latest;
+          state.lastChange = previous ? ((latest - previous) / previous) * 100 : 0;
+          state.marketHistory.push(latest);
+          if (state.marketHistory.length > 18) state.marketHistory.shift();
+        }
+      } catch (error) {
+        console.log('Market feed unavailable', error);
+      }
+      try {
+        const sqlResponse = await fetch('/api/sql-view');
+        const sqlData = await sqlResponse.json();
+        state.sqlRows = {
+          snapshots: Array.isArray(sqlData.snapshots) ? sqlData.snapshots : [],
+          observations: Array.isArray(sqlData.observations) ? sqlData.observations : []
+        };
+      } catch (error) {
+        console.log('SQL view unavailable', error);
+      }
+      render();
+    }
+
+    function resetState() {
+      state.balance = 1000000;
+      state.positions = [];
+      state.nifty = 25000;
+      state.lastChange = 0;
+      state.marketHistory = [];
+      state.limit = 2000000;
+      state.penalty = 0;
+      state.prismRule = 'Within limit';
+      state.errorMetric = 'Low';
+      state.caseMessage = 'Account reset to the initial idle state.';
+    }
+
+    document.getElementById('fundButton').addEventListener('click', () => {
+      const amount = Number(document.getElementById('fundAmount').value || 0);
+      if (amount > 0) state.balance += amount;
+      state.caseMessage = 'Funds deposited successfully.';
+      render();
+    });
+
+    document.getElementById('resetButton').addEventListener('click', () => {
+      resetState();
+      render();
+    });
+
+    document.getElementById('tradeButton').addEventListener('click', () => {
+      const instrument = document.getElementById('instrumentType').value;
+      const qty = Number(document.getElementById('positionQty').value || 0);
+      const entryPrice = Number(document.getElementById('entryPrice').value || 0);
+      if (qty <= 0 || entryPrice <= 0) return;
+      const marginRequired = getMarginRequirement({ instrument, qty, entryPrice });
+      if (state.balance < marginRequired) {
+        state.caseMessage = 'Insufficient cash for the required margin.';
+        render();
+        return;
+      }
+      state.balance -= marginRequired;
+      state.positions.push({ instrument, qty, entryPrice });
+      state.caseMessage = 'A new derivative position has been opened.';
+      render();
+    });
+
+    document.getElementById('caseStudyButton').addEventListener('click', () => {
+      const caseKey = document.getElementById('caseStudySelect').value;
+      switch (caseKey) {
+        case 'idle':
+          resetState();
+          state.caseMessage = 'Idle account with no open positions and no risk pressure.';
+          break;
+        case 'small':
+          resetState();
+          state.positions.push({ instrument: 'Nifty Futures', qty: 1, entryPrice: 25000 });
+          state.caseMessage = 'Small position opened within available margin.';
+          break;
+        case 'approaching':
+          resetState();
+          state.positions.push({ instrument: 'Nifty Futures', qty: 2, entryPrice: 16000 });
+          state.caseMessage = 'Exposure is nearing the warning threshold.';
+          break;
+        case 'shortfall':
+          resetState();
+          state.balance = 400000;
+          state.positions.push({ instrument: 'Nifty Futures', qty: 4, entryPrice: 25000 });
+          state.caseMessage = 'Margin shortfall simulated: blocked margin now exceeds available cash.';
+          break;
+        case 'hard':
+          resetState();
+          state.positions.push({ instrument: 'Nifty Futures', qty: 10, entryPrice: 25000 });
+          state.caseMessage = 'Hard breach simulated: exposure exceeds the configured limit.';
+          break;
+        case 'funds':
+          resetState();
+          state.balance = 3000000;
+          state.positions.push({ instrument: 'Nifty Futures', qty: 1, entryPrice: 25000 });
+          state.caseMessage = 'Additional funds injected after a breach, improving available margin.';
+          break;
+        case 'reset':
+          resetState();
+          state.caseMessage = 'All account state reset to the initial baseline.';
+          break;
+        case 'shock':
+          resetState();
+          state.positions.push({ instrument: 'Nifty Futures', qty: 2, entryPrice: 25000 });
+          state.nifty = 28000;
+          state.lastChange = 12;
+          state.marketHistory = [25000, 25500, 26800, 28000];
+          state.caseMessage = 'Nifty shock applied; P&L and risk move with live market input.';
+          break;
+      }
+      render();
+    });
+
+    setInterval(() => {
+      loadScenarios();
+    }, 1000);
+    loadScenarios();
+  </script>
+</body>
+</html>
